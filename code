@@ -1,0 +1,106 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import math
+from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.pipeline import Pipeline
+from sklearn.compose import ColumnTransformer
+from sklearn.neighbors import KNeighborsRegressor
+from sklearn.impute import SimpleImputer
+data = pd.read_csv('project.csv')
+
+def information():
+    print(data.head(5).to_string())
+    print(data.tail(5).to_string())
+    print(data.describe())
+    print(data.isna().sum())
+    print(data.isnull().sum())
+
+data["date"] = pd.to_datetime(data["date"])
+data["month"] = data["date"].dt.month
+data["year"] = data["date"].dt.year
+
+data = data.drop(columns=["date"])
+
+x = data.drop("price", axis =1)
+y = data["price"]
+
+x_train, x_test, y_train, y_test = train_test_split(x, y, test_size = 0.3, random_state = 12)
+
+numerical_list = ["month", "year", "bedrooms", "bathrooms", "sqft_living",
+                  "sqft_lot", "floors", "waterfront", "view", "condition", "sqft_above", "sqft_basement",
+                  "yr_built", "yr_renovated", "price_per_sqft"]
+
+categorical_list = ["street", "city", "statezip"]
+
+numerical_pipeline = Pipeline([("imputer", SimpleImputer(strategy="median")),
+                               ("scaler", StandardScaler())])
+
+categorical_pipeline = Pipeline([("imputer", SimpleImputer(strategy="constant", fill_value="missing")),
+                                 ("onehot", OneHotEncoder(handle_unknown= "ignore"))])
+preprocessor = ColumnTransformer([("numeric", numerical_pipeline, numerical_list),
+                                  ("categorical", categorical_pipeline, categorical_list)])
+
+pipeline_linear = Pipeline([("preprocessor", preprocessor),
+                            ("classifier", LinearRegression())])
+
+pipeline_K = Pipeline([("preprocessor", preprocessor),
+                       ("classifier", KNeighborsRegressor())])
+
+param_grid = {"classifier__n_neighbors" : [1, 5, 10, 20, 50],
+              "classifier__weights" : ["uniform", "distance"],
+              "classifier__p" : [1, 2]}
+
+grid_K = GridSearchCV(pipeline_K , param_grid = param_grid, cv=5 )
+
+pipeline_linear.fit(x_train, y_train)
+grid_K.fit(x_train, y_train)
+
+prediction_linear = pipeline_linear.predict(x_test)
+prediction_K = grid_K.predict(x_test)
+
+def linear_index():
+    mse = mean_squared_error(y_test, prediction_linear)
+    rmse = math.sqrt(mse)
+    mae = mean_absolute_error(y_test, prediction_linear)
+    r2 = r2_score(y_test, prediction_linear)
+    print("============   LINEAR REGRESSION    ============")
+    print(f"MSE : {mse} | RMSE : {rmse} | MAE : {mae} | R2 : {r2}")
+    print()
+
+
+def knn_index():
+    mse = mean_squared_error(y_test, prediction_K)
+    rmse = math.sqrt(mse)
+    mae = mean_absolute_error(y_test, prediction_K)
+    r2 = r2_score(y_test, prediction_K)
+    print("=============   KNN     =============")
+    print(f"MSE : {mse} | RMSE : {rmse} | MAE : {mae} | R2 : {r2} | best_param : {grid_K.best_params_}")
+    print()
+
+def prediction():
+    fig, axes = plt.subplots(1, 2, figsize = (14, 6))
+    # LINEAR REGRESSION
+    axes[0].scatter(y_test, prediction_linear, alpha = 0.5)
+    min_value = min(y_test.min(), prediction_linear.min(),prediction_K.min())
+    max_value = max(y_test.max(), prediction_linear.max(),prediction_K.max())
+    axes[0].plot([min_value, max_value], [min_value, max_value], color = "red", linestyle = "--")
+    axes[0].set_title("Linear Regression")
+    axes[0].set_xlabel("Actual Price")
+    axes[0].set_ylabel("Predicted Price")
+
+    # KNN
+    axes[1].scatter(y_test, prediction_K, alpha = 0.5)
+    axes[1].plot([min_value, max_value], [min_value, max_value], color = "green", linestyle = "--")
+    axes[1].set_title("KNN")
+    axes[1].set_xlabel("Actual Price")
+    axes[1].set_ylabel("Predicted Price")
+
+    plt.tight_layout()
+    plt.show()
+
+knn_index()
+linear_index()
+prediction()
